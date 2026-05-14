@@ -1,126 +1,357 @@
-# ERPNext v16 Installation Guide for Ubuntu 24.04 LTS
-A comprehensive, step-by-step guide for deploying ERPNext Version 16 on Ubuntu 24.04 LTS. This repository provides verified instructions for setting up the Frappe framework, managing Python 3.12/3.14 compatibility, and configuring essential dependencies like MariaDB, Redis, and Node.js for a stable production-ready environment.
+# ERPNext v16 Installation Guide for Ubuntu 22.04
 
-**Looking for older versions?** See the previous guide: [nirosha-r/erpnext-ubuntu-installation-guide](https://github.com/nirosha-r/erpnext-ubuntu-installation-guide) (Supports Ubuntu 22.04).
+This guide provides step-by-step instructions for installing ERPNext 16 on an Ubuntu 22.04 server.
 
-## 1. System Update and Preparation
+Looking for new versions? See the new guide: nirosha-r/ERPNext-v16-Ubuntu-24.04-Installation-Guide (Supports Ubuntu 24.04).
+https://github.com/nirosha-r/ERPNext-v16-Ubuntu-24.04-Installation-Guide
 
-Ensure the system is fully updated and equipped with the necessary build tools and libraries.
+## Prerequisites
 
-```bash
-sudo apt update -y && sudo apt upgrade -y
-sudo apt install git curl wget build-essential python3-dev python3-pip python3-venv libffi-dev libssl-dev wkhtmltopdf xvfb libfontconfig libmariadb-dev redis-server cron -y
+- **Ubuntu 22.04 Server**: A clean Ubuntu 22.04 server instance.
+- **Root or sudo access**: You'll need root or sudo privileges to install software.
+- **Internet connection**: For downloading packages.
 
-```
+## Required Software
 
-
-## 2. Install and enable MariaDB and Redis, which are required for the Frappe backend and task queuing.
-
-```bash
-# Install MariaDB
-sudo apt install mariadb-server mariadb-client libmysqlclient-dev -y
-sudo systemctl enable --now mariadb
-
-# Install Redis
-sudo apt install redis-server -y
-sudo systemctl enable redis-server
-
-```
-
-## 3. Node.js and Asset Management
-
-Install Node.js (Version 24.x) and the Yarn package manager to handle front-end asset compilation.
-
-```bash
-curl -fsSL [https://deb.nodesource.com/setup_24.x](https://deb.nodesource.com/setup_24.x) | sudo -E bash -
-sudo apt-get install -y nodejs
-sudo npm install -g yarn
-sudo corepack enable
-
-```
-
-## 4. Python Version Management (3.12 vs 3.14)
-
-> [!IMPORTANT]
-> Ubuntu 24.04 comes with Python 3.12 by default. For ERPNext Version 16, utilizing Python 3.14 can improve performance, but you may need to switch between versions if you encounter compatibility issues during bench initialization.
-
-**Installation:**
-
-```bash
-sudo add-apt-repository ppa:deadsnakes/ppa
-sudo apt update
-sudo apt install python3.14 python3.14-venv python3.14-dev -y
-
-```
-
-**Configuring Alternatives:**
-This allows you to switch the active `python3` command if you encounter `Traceback` errors:
-
-```bash
-sudo update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.12 1
-sudo update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.14 2
-
-# To switch versions manually:
-sudo update-alternatives --config python3
-
-```
-
-## 5. Bench User and CLI Setup
-
-For security, create a dedicated system user to manage the environment.
-
-```bash
-# Create the user
-sudo adduser erp-user
-sudo usermod -aG sudo erp-user
-su - erp-user
-
-# Install Frappe Bench via pipx
-sudo apt install -y pipx
-pipx ensurepath
-source ~/.bashrc
-pipx install frappe-bench --force
-
-```
-
-## 6. Initialize Bench and Install ERPNext
-
-Initialize the bench directory with Version 16 and create your first site.
-
-```bash
-# Initialize Bench (Specifying Python 3.14)
-bench init frappe-bench --frappe-branch version-16 --python python3.14
-cd frappe-bench
-
-# Create a new site
-bench new-site your-domain.com
-
-# Get and install ERPNext
-bench get-app erpnext --branch version-16
-bench --site your-domain.com install-app erpnext
-
-```
-
-## 7. Final Network Configuration
-
-Set the default site and configure the firewall to allow traffic on the application port.
-
-```bash
-# Set default site
-bench set-config -g default_site your-domain.com
-
-# Open firewall port
-sudo ufw allow 8000/tcp
-
-# Start the bench
-bench start
-
-```
-
-Important Notices:
-Permissions: Never run bench commands as root.   
-Compatibility: If assets fail to load, run npx update-browserslist-db@latest within the bench directory.   
+- Python 3.10+
+- Node.js 18+ (LTS)
+- Redis 6+
+- MariaDB 10.6+
+- yarn 1.22+
+- pip 23+
+- wkhtmltopdf (patched qt)
+- cron
+- NGINX
 
 ---
 
-Nirosha-R
+## Step 1: System Updates and Basic Tools
+
+First, update your system and install essential tools.
+
+```bash
+sudo apt update && sudo apt upgrade -y
+sudo apt install git curl wget software-properties-common -y
+```
+
+### Install and Configure Firewall (ufw)
+
+Configuring the firewall before starting the bench is highly recommended.
+
+```bash
+sudo apt install ufw -y
+sudo ufw allow OpenSSH
+sudo ufw allow 8000
+sudo ufw enable
+sudo ufw status
+```
+
+---
+
+## Step 2: Install MariaDB
+
+### Add MariaDB repository:
+
+```bash
+sudo apt-get install dirmngr
+sudo apt-key adv --fetch-keys 'https://mariadb.org/mariadb_release_signing_key.asc'
+sudo add-apt-repository 'deb [arch=amd64,arm64,ppc64el] https://mirrors.xtom.com/mariadb/repo/10.11/ubuntu jammy main'
+sudo apt update
+```
+
+### Install MariaDB server:
+
+```bash
+sudo apt install mariadb-server -y
+```
+
+### Secure MariaDB installation:
+
+```bash
+sudo mysql_secure_installation
+```
+
+Follow the prompts to set a root password and secure your MariaDB installation.
+
+### Install MariaDB development files:
+
+```bash
+sudo apt install libmariadb-dev -y
+```
+
+### Configure MariaDB for UTF-8 encoding:
+
+```bash
+sudo nano /etc/mysql/mariadb.conf.d/50-server.cnf
+```
+
+Add or modify the following lines under `[mysqld]`:
+
+```ini
+character-set-client-handshake = FALSE
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci
+```
+
+Add or modify the following lines under `[client-mariadb]`:
+
+```ini
+default-character-set = utf8mb4
+```
+
+### Restart MariaDB:
+
+```bash
+sudo systemctl restart mariadb
+```
+
+---
+
+## Step 3: Install Redis and Configure It
+
+### Install Redis
+```bash
+sudo apt install redis-server -y
+```
+
+### Enable Redis to Start on Boot:
+```bash
+sudo systemctl enable redis
+sudo systemctl start redis
+```
+Verify Redis is running:
+```bash
+systemctl status redis
+```
+
+### Configure Redis for ERPNext:
+Open the Redis configuration file:
+```bash
+sudo vim /etc/redis/redis.conf
+```
+Modify these settings:
+```bash
+supervised systemd
+maxmemory 256mb
+maxmemory-policy allkeys-lru
+```
+Save and exit Vim (ESC, :wq, then Enter).
+
+Restart Redis to apply changes:
+```bash
+sudo systemctl restart redis
+```
+
+### Check ERPNext Redis Connection:
+```bash
+bench doctor
+```
+If Redis is misconfigured, errors related to queueing or caching may appear.
+
+### Enable Redis Queue in ERPNext:
+```bash
+bench setup redis
+bench restart
+```
+
+---
+
+## Step 4: Install Node.js and Yarn
+
+### Add Node.js repository:
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
+sudo apt install nodejs -y
+```
+
+### Install Yarn:
+
+```bash
+sudo npm install -g yarn
+```
+
+---
+
+## Step 5: Install Python and pip
+
+Ubuntu 22.04 comes with Python 3.10 pre-installed. Ensure pip is updated.
+
+```bash
+sudo apt install python3-dev python3-venv -y
+python3 -m pip install --upgrade pip
+```
+
+---
+
+## Step 6: Install wkhtmltopdf
+
+```bash
+sudo apt install xvfb libfontconfig wkhtmltopdf -y
+```
+
+---
+
+## Step 7: Install frappe-bench
+
+```bash
+sudo python3 -m pip install frappe-bench
+```
+
+---
+
+## Step 8: Initialize frappe-bench
+
+```bash
+bench init frappe-bench --frappe-branch version-14
+cd frappe-bench
+```
+
+---
+
+## Step 9: Create a New Site
+
+```bash
+bench new-site yoursite.com
+```
+
+Replace `yoursite.com` with your desired site name.
+
+---
+
+## Step 10: Install ERPNext
+
+```bash
+bench get-app erpnext --branch version-14
+bench --site yoursite.com install-app erpnext
+```
+
+---
+
+## Step 11: Set Admin Password and Migrate
+
+```bash
+bench --site yoursite.com set-admin-password yourpassword
+bench --site yoursite.com migrate
+```
+
+Replace `yourpassword` with a strong password.
+
+---
+
+## Step 12: Start the Bench
+
+```bash
+bench start
+```
+
+You can now access ERPNext in your browser at `http://your_server_ip:8000`.
+
+---
+
+## Step 13: Production Setup (Optional)
+
+### Create a new user:
+
+```bash
+sudo adduser erpnext-user
+sudo usermod -aG sudo erpnext-user
+su - erpnext-user
+```
+
+Repeat steps 8-11 inside the new user's home directory.
+
+### Setup production:
+
+```bash
+sudo bench setup production erpnext-user
+```
+
+### Restart bench:
+
+```bash
+sudo bench restart
+```
+
+### Configure NGINX:
+
+```bash
+sudo bench setup nginx
+sudo systemctl reload nginx
+```
+
+### Configure Supervisor:
+
+```bash
+sudo systemctl restart supervisor
+```
+
+---
+
+## Step 14: Configure DNS and HTTPS (Optional)
+
+### Configure DNS:
+
+Point your domain name to your server's IP address.
+
+### Install Certbot for HTTPS:
+
+```bash
+sudo apt install certbot python3-certbot-nginx -y
+sudo certbot --nginx -d yoursite.com
+```
+
+Follow the prompts to configure HTTPS.
+
+---
+
+## Step 15: Multiple Site Configuration
+
+### Disable DNS multitenancy:
+
+```bash
+bench config dns_multitenant off
+```
+
+### Create a new site:
+
+```bash
+bench new-site site2.com
+```
+
+### Set NGINX port:
+
+```bash
+bench set-nginx-port site2.com 82
+```
+
+### Regenerate NGINX configuration:
+
+```bash
+bench setup nginx
+sudo systemctl reload nginx
+```
+
+### Restart Supervisor:
+
+```bash
+sudo systemctl restart supervisor
+```
+
+---
+
+## Important Notes
+
+- Replace placeholders like `yoursite.com`, `yourpassword`, and `your_server_ip` with your actual values.
+- Always use strong passwords.
+- Keep your system and ERPNext installation updated.
+- Always backup your data before making changes.
+- When troubleshooting, use commands like `bench --site yoursite.com doctor`, and check the NGINX and Supervisor logs.
+- To update the database of the browsers list, use:
+  ```bash
+  npx browserslist@latest --update-db
+  yarn upgrade caniuse-lite browserslist
+  ```
+  inside the `frappe-bench` folder.
+
+This comprehensive guide should help you successfully install and configure ERPNext on your Ubuntu 22.04 server. Remember to adapt the steps to your specific environment.
