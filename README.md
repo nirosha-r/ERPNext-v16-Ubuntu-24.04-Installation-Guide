@@ -117,10 +117,15 @@ bench start
 
 ```
 
-Important Notices:
-Permissions: Never run bench commands as root.   
-Compatibility: If assets fail to load, run npx update-browserslist-db@latest within the bench directory.   
+## 8. How to Access ERPNext
+Browser Access: Open http://your-server-ip:8000
 
----
 
-Nirosha-R
+> [!IMPORTANT]
+> Permissions: Never run bench commands as root. Always use the dedicated erp-user.  
+> Security: Ensure you change the default MariaDB and Administrator passwords immediately after setup.
+> Asset Compatibility: If the browser fails to load CSS/JS correctly, run the following command within the bench directory:
+```bash
+npx update-browserslist-db@latest
+```
+Maintained by Nirosha-R
